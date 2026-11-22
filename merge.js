@@ -35,7 +35,12 @@
     });
     const hist = Array.from(mapa.values()).sort((x, y) => (x.data < y.data) - (x.data > y.data));   // mais novo primeiro
 
-    return Object.assign({}, velho, novo, { hist: hist, apagados: apagados, mod: Math.max(mod(a), mod(b)) });
+    /* treinos de emergência: também união por id (nunca se perdem entre aparelhos) */
+    const me = new Map();
+    [].concat(velho.emerg || [], novo.emerg || []).forEach(r => { if (r && r.id) me.set(r.id, r); });
+    const emerg = Array.from(me.values()).sort((x, y) => (x.data < y.data) - (x.data > y.data));
+
+    return Object.assign({}, velho, novo, { hist: hist, emerg: emerg, apagados: apagados, mod: Math.max(mod(a), mod(b)) });
   }
 
   return { mesclarEstados: mesclarEstados, chave: chave };

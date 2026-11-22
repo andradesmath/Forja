@@ -211,3 +211,6 @@ opcional de vídeos de técnica, que abre uma busca no YouTube.
 Segurança: a função só aceita chamadas do próprio domínio, endpoints dos serviços de push
 conhecidos e texto fixo. Qualquer pessoa com a URL do seu app e uma inscrição válida poderia
 disparar avisos nela; a inscrição é secreta e fica só no aparelho.
+
+## Treino de emergência (sem equipamento)
+Card na tela inicial. Só peso do corpo: agachamento com pausa, flexão, ponte unilateral, flexão pike, afundo reverso, superman com puxada de cotovelos e prancha. 3 séries cada, descanso de 60 s, cerca de 40 min, esforço com 2–3 repetições na reserva (repetível em 48 h). Progressão dupla por repetições/segundos. Fica em `emerg`, fora do ciclo, das cargas, da reentrada e dos gráficos de força; sincroniza entre aparelhos (união por id). Limite: não há estímulo de puxada real sem apoio ou carga.

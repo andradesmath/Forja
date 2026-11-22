@@ -249,6 +249,7 @@ details li b{color:var(--cal)}
   <section class="view" id="v-hist"></section>
   <section class="view" id="v-graf"></section>
   <section class="view" id="v-ajustes"></section>
+  <section class="view" id="v-emerg"></section>
 </main>
 
 <nav id="nav">
@@ -437,7 +438,7 @@ function estadoNovo() {
     cargas, ciclo: 1, sessoesCiclo: 0, semanaManual: 0,
     proximo: 'A', snapshotS3: null, cicloInicio: null, mod: 0, apagados: [], hist: [],
     falhas: {}, resets: {}, esquema: {}, progAlt: {},
-    reentrada: null, backupEm: 0
+    reentrada: null, backupEm: 0, emerg: []
   };
 }
 function mesclar(o) {   // completa um estado salvo/importado com os campos novos (cfg, cargas, etc.)
@@ -448,6 +449,7 @@ function mesclar(o) {   // completa um estado salvo/importado com os campos novo
     inv: { ...base.inv, ...(o.inv || {}) },
     cargas: { ...base.cargas, ...(o.cargas || {}) },
     hist: Array.isArray(o.hist) ? o.hist : [],
+    emerg: Array.isArray(o.emerg) ? o.emerg : [],
     apagados: Array.isArray(o.apagados) ? o.apagados : [],
     falhas: { ...(o.falhas || {}) }, resets: { ...(o.resets || {}) },
     esquema: { ...(o.esquema || {}) }, progAlt: { ...(o.progAlt || {}) }
@@ -1127,7 +1129,7 @@ $('#nav').addEventListener('click', e => {
 function render() {
   $('#chipCiclo').textContent = 'Ciclo ' + st.ciclo + ' · Sem ' + semana() + ' · ' + faseTexto();
   $('#chipCiclo').classList.toggle('on', ehDeload());
-  ({ home: renderHome, sessao: renderSessao, hist: renderHist, graf: renderGraf, ajustes: renderAjustes })[viewAtual]();
+  ({ emerg: renderEmerg, home: renderHome, sessao: renderSessao, hist: renderHist, graf: renderGraf, ajustes: renderAjustes })[viewAtual]();
 }
 
 function renderHome() {
@@ -1208,6 +1210,11 @@ function renderHome() {
       <p class="muted" style="margin:0;font-size:13.5px">${TREINOS[ultima.tipo].nome} · ${mmss(ultima.duracao)} · ${(ultima.tonelagem / 1000).toFixed(1)} t de volume</p></div>`;
   }
 
+  h += `<div class="card"><div class="eyebrow">Sem equipamento ou sem espaço</div>
+    <div class="card-hd" style="margin-bottom:6px"><h2>Treino de emergência</h2></div>
+    <p class="muted" style="margin:0 0 12px;font-size:13.5px">Só o peso do corpo, cerca de 40 min, fora do ciclo.${st.emerg.length ? ' Último: ' + dataBR(st.emerg[0].data) + '.' : ''}</p>
+    <button class="btn" data-act="em-abrir">Abrir treino de emergência</button></div>`;
+
   h += `<div class="card"><div class="card-hd"><h2>Antes de carregar a barra</h2></div>
     <div class="alert"><span class="ic">!</span><div>Agachamento e supino: <b>regule as travas do suporte</b> na altura do ponto mais baixo do movimento. Sem travas, pare a série com 2 repetições na reserva.</div></div>
     <div class="sp"></div>
@@ -1217,6 +1224,89 @@ function renderHome() {
     h += `<div class="card"><div class="alert"><span class="ic">!</span><div>Este navegador está bloqueando o armazenamento local. O treino funciona, mas <b>nada será salvo ao fechar</b>. Instale o app ou abra em uma aba normal.</div></div></div>`;
   }
   $('#v-home').innerHTML = h;
+}
+
+
+/* ---------- TREINO DE EMERGÊNCIA (só peso do corpo; fora do ciclo, das cargas e do histórico de força) ---------- */
+const EMERG = [
+  { id: 'agach', nome: 'Agachamento com pausa de 3 s', min: 10, max: 15, un: false, seg: false, dica: 'Pés na largura dos ombros, joelhos na direção dos pés, 3 s embaixo, suba firme.' },
+  { id: 'flex', nome: 'Flexão de braço', min: 6, max: 15, un: false, seg: false, dica: 'Corpo em linha reta. Sem forças para o chão? Apoie os joelhos. Desça em 3 s.' },
+  { id: 'ponte', nome: 'Ponte de glúteo numa perna', min: 8, max: 15, un: true, seg: false, dica: 'Costas no chão, um pé apoiado, perna oposta estendida. Suba o quadril, 1 s no topo.' },
+  { id: 'pike', nome: 'Flexão pike (quadril alto)', min: 5, max: 12, un: false, seg: false, dica: 'Quadril no ponto mais alto, mãos no chão, cabeça entre os braços. Para ombros: substitui o desenvolvimento.' },
+  { id: 'afundo', nome: 'Afundo reverso alternado', min: 8, max: 15, un: true, seg: false, dica: 'Passo atrás, joelho de trás quase no chão, tronco firme. Reps por perna.' },
+  { id: 'remada', nome: 'Superman com puxada de cotovelos', min: 10, max: 15, un: false, seg: false, dica: 'Deitado de bruços, braços à frente, puxe os cotovelos às costelas e junte as escápulas; 2 s no fim. Costas fica a lacuna do treino sem equipamento: isto é só ativação, não substitui a remada.' },
+  { id: 'prancha', nome: 'Prancha', min: 30, max: 60, un: false, seg: true, dica: 'Antebraços no chão, corpo reto, glúteo contraído. Em segundos.' }
+];
+const EM_SERIES = 3, EM_DESC = 60;
+const EM_AQ = ['Círculos de ombro, 20', 'Agachamento livre, 10', 'Ponte de glúteo, 10', 'Escalador lento, 20 s'];
+let emS = null;   // sessão de emergência em andamento (só neste aparelho)
+try { emS = JSON.parse(store.getItem('forja.emerg.sess') || 'null'); } catch (e) { emS = null; }
+function emSalvar() { try { emS ? store.setItem('forja.emerg.sess', JSON.stringify(emS)) : store.removeItem('forja.emerg.sess'); } catch (e) { } }
+function emAlvo(e) {   // progressão dupla: +1 sobre a média da última vez, limitado ao teto da faixa
+  const ult = st.emerg.map(r => r.ex.find(x => x.id === e.id)).find(x => x && x.series.length);
+  if (!ult) return e.min;
+  const m = ult.series.reduce((a, n) => a + n, 0) / ult.series.length;
+  return Math.max(e.min, Math.min(e.max, Math.round(m) + (e.seg ? 5 : 1)));
+}
+function emIniciar() {
+  emS = { inicio: Date.now(), ex: EMERG.map(e => ({ id: e.id, series: Array.from({ length: EM_SERIES }, () => ({ n: emAlvo(e), feita: false })) })) };
+  emSalvar(); manterTela();
+}
+function renderEmerg() {
+  const el = $('#v-emerg');
+  if (!emS) {
+    el.innerHTML = `<div class="card"><div class="eyebrow">Sem equipamento</div>
+      <div class="card-hd" style="margin-bottom:6px"><h2>Treino de emergência</h2></div>
+      <p class="muted" style="font-size:13.5px;margin:0 0 10px">Para o dia em que não dá para seguir o cronograma. Só o peso do corpo, 7 exercícios × ${EM_SERIES} séries, ${EM_DESC} s de descanso, cerca de 40 min.</p>
+      <p class="muted" style="font-size:13.5px;margin:0 0 10px">Não conta como sessão do ciclo, não altera cargas nem a reentrada. Esforço moderado: pare com 2 a 3 repetições na reserva, para poder repetir em até 48 h.</p>
+      <button class="btn primary" data-act="em-iniciar">Começar</button></div>
+      ${st.emerg.length ? `<div class="card"><div class="card-hd"><h2>Últimos</h2></div>` + st.emerg.slice(0, 5).map(r =>
+        `<p class="muted" style="margin:0 0 4px;font-size:13px">${dataBR(r.data)} · ${mmss(r.duracao)} · ${r.ex.reduce((a, x) => a + x.series.length, 0)} séries</p>`).join('') + `</div>` : ''}
+      <button class="btn ghost sm" style="width:100%" data-act="em-voltar">Voltar</button>`;
+    return;
+  }
+  const feitas = emS.ex.reduce((a, x) => a + x.series.filter(s => s.feita).length, 0), total = EMERG.length * EM_SERIES;
+  el.innerHTML = `<div class="card"><div class="eyebrow">Aquecimento, 5 min</div>
+    <p class="muted" style="margin:6px 0 0;font-size:13px">${EM_AQ.join(' · ')}</p></div>` +
+    EMERG.map((e, i) => {
+      const x = emS.ex[i];
+      return `<div class="card"><div class="card-hd"><h2 style="font-size:16px">${e.nome}</h2>
+        <span class="eyebrow grow" style="text-align:right">${e.seg ? e.min + '–' + e.max + ' s' : e.min + '–' + e.max + (e.un ? ' por perna' : '')}</span></div>
+        <p class="muted" style="margin:0 0 8px;font-size:12.5px">${e.dica}</p>` +
+        x.series.map((s, j) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0">
+          <span class="eyebrow" style="width:22px">${j + 1}</span>
+          <button class="btn sm" data-act="em-d" data-i="${i}" data-j="${j}" data-d="-1" ${s.feita ? 'disabled' : ''}>&minus;</button>
+          <span class="num" style="min-width:56px;text-align:center;font-size:20px">${s.n}${e.seg ? ' s' : ''}</span>
+          <button class="btn sm" data-act="em-d" data-i="${i}" data-j="${j}" data-d="1" ${s.feita ? 'disabled' : ''}>+</button>
+          <button class="btn sm ${s.feita ? '' : 'primary'}" style="margin-left:auto" data-act="em-ok" data-i="${i}" data-j="${j}">${s.feita ? 'Feita' : 'Feito'}</button></div>`).join('') + `</div>`;
+    }).join('') +
+    `<button class="btn primary" data-act="em-fim" ${feitas ? '' : 'disabled'}>Concluir (${feitas}/${total} séries)</button>
+     <div class="sp"></div><button class="btn ghost sm" style="width:100%" data-act="em-cancelar">Cancelar</button>`;
+}
+function emAcao(a, el) {
+  if (a === 'em-abrir') { ir('emerg'); return; }
+  if (a === 'em-voltar') { ir('home'); return; }
+  if (a === 'em-iniciar') { emIniciar(); render(); return; }
+  if (!emS) return;
+  if (a === 'em-d') {
+    const i = +el.dataset.i, j = +el.dataset.j, e = EMERG[i], s = emS.ex[i].series[j];
+    s.n = Math.max(0, Math.min(200, s.n + (+el.dataset.d) * (e.seg ? 5 : 1)));
+    emSalvar(); render(); return;
+  }
+  if (a === 'em-ok') {
+    const i = +el.dataset.i, j = +el.dataset.j, s = emS.ex[i].series[j];
+    s.feita = !s.feita; emSalvar(); render();
+    const ultima = i === EMERG.length - 1 && j === EM_SERIES - 1;
+    if (s.feita && !ultima) descansar(EM_DESC, 'Descanso de ' + EM_DESC + ' s', null);
+    return;
+  }
+  if (a === 'em-fim') {
+    const ex = emS.ex.map(x => ({ id: x.id, series: x.series.filter(s => s.feita).map(s => s.n) })).filter(x => x.series.length);
+    if (!ex.length) return;
+    st.emerg.unshift({ id: 'e' + Date.now(), data: new Date().toISOString(), duracao: Math.round((Date.now() - emS.inicio) / 1000), ex });
+    emS = null; emSalvar(); soltarTela(); salvar(); toast('Treino de emergência salvo'); ir('home'); return;
+  }
+  if (a === 'em-cancelar') { emS = null; emSalvar(); soltarTela(); ir('home'); }
 }
 
 /* ---------- SESSÃO ---------- */
@@ -1637,6 +1727,7 @@ document.addEventListener('click', ev => {
     if ('Notification' in window && Notification.permission === 'default' && st.cfg.notificar) Notification.requestPermission().catch(() => { });
     return;
   }
+  if (a.startsWith('em-')) return emAcao(a, el);
   if (a === 'ir-sessao') return ir('sessao');
   if (!sess && ['check', 'fase-ex', 'aq', 'reps', 'carga', 'fb', 'registrar', 'proximo', 'sug', 'salvar-sessao', 'cancelar', 'editar', 'salvar-edicao',
     'cancelar-edicao', 'reps-edit', 'fb-edit'].includes(a)) return;
