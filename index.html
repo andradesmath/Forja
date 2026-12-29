@@ -483,6 +483,20 @@ function mesclar(o) {   // completa um estado salvo/importado com os campos novo
   };
 }
 /* valida um JSON importado antes de tocar no estado; devolve texto de erro ou null */
+const APP_VERSAO = 'v12';
+/* força a versão mais nova: apaga os caches do app, remove o service worker e recarrega.
+   Não mexe em localStorage (treinos, cargas, sessão em andamento e chave de sync ficam intactos). */
+async function atualizarApp() {
+  toast('Buscando atualização...');
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+    if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('forja-')).map(k => caches.delete(k))); }
+  } catch (e) { }
+  location.replace(location.pathname + '?u=' + Date.now());
+}
 function validarImport(o) {
   if (!o || typeof o !== 'object' || !o.cargas || typeof o.cargas !== 'object') return 'não parece um backup do FORJA';
   if (o.hist != null && !Array.isArray(o.hist)) return 'histórico em formato inesperado';
@@ -1736,6 +1750,9 @@ function renderAjustes() {
       return b;
     })()}
     <div class="sp"></div>
+    <button class="btn" data-act="atualizar-app">Buscar atualização do app</button>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Versão instalada: ${APP_VERSAO}. Apaga o cache do app e recarrega; seus treinos não são alterados.</p>
+    <div class="sp"></div>
     <button class="btn ghost" id="btnInstalar" style="display:none" data-act="instalar">Instalar o app no celular</button>
     <div class="sp"></div>
     <button class="btn ghost" data-act="zerar" style="color:var(--pesada)">Apagar tudo e recomeçar</button>
@@ -1886,6 +1903,7 @@ document.addEventListener('click', ev => {
     case 'csv': exportarCSV(); break;
     case 'json': exportarJSON(); break;
     case 'importar': $('#fileImp').click(); break;
+    case 'atualizar-app': atualizarApp(); break;
     case 'desfazer-import': {
       const pre = lerPre();
       if (pre && pre.estado && confirm('Voltar ao estado de antes da importação (' + pre.estado.hist.length + ' treino(s))?')) {
@@ -2108,6 +2126,8 @@ agendarSync(800);
 
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+  /* versão nova ativada em segundo plano: avisa (sem recarregar no meio do treino) */
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => toast('Versão nova pronta. Feche e abra o app, ou use Ajustes > Buscar atualização.'));
 }
 
 </script>

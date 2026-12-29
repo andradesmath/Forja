@@ -226,3 +226,6 @@ Card na tela inicial. Só peso do corpo: agachamento com pausa, flexão, ponte u
 - Cópias automáticas: as 3 últimas, gravadas ao salvar cada treino (`forja.auto`), com botão Restaurar. Não substituem o JSON exportado (ficam no mesmo navegador).
 - Recorde: ao salvar o treino, aviso se o 1RM estimado (Epley) superou o melhor anterior. Deload não conta.
 - Platô: etiqueta "platô (3 sessões sem ganho)" quando o 1RM estimado das 3 últimas sessões de trabalho (sem deload/reentrada) não supera as duas anteriores.
+
+## Atualizar o app (v12)
+Ajustes > "Buscar atualização do app": apaga os caches `forja-*`, remove o service worker e recarrega. localStorage (treinos, sessão, chave de sync) não é tocado. O service worker serve do cache e atualiza em segundo plano, por isso uma versão nova normalmente só aparece na 2ª abertura.
