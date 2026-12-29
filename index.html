@@ -482,6 +482,29 @@ function mesclar(o) {   // completa um estado salvo/importado com os campos novo
     esquema: { ...(o.esquema || {}) }, progAlt: { ...(o.progAlt || {}) }
   };
 }
+/* valida um JSON importado antes de tocar no estado; devolve texto de erro ou null */
+function validarImport(o) {
+  if (!o || typeof o !== 'object' || !o.cargas || typeof o.cargas !== 'object') return 'não parece um backup do FORJA';
+  if (o.hist != null && !Array.isArray(o.hist)) return 'histórico em formato inesperado';
+  const ids = new Set();
+  for (const h of (o.hist || [])) {
+    if (!h || typeof h.id !== 'string' || isNaN(new Date(h.data)) || !Array.isArray(h.ex)) return 'sessão corrompida no histórico';
+    if (ids.has(h.id)) return 'sessão duplicada no histórico (' + h.id + ')';
+    ids.add(h.id);
+    for (const x of h.ex) if (!x || typeof x.id !== 'string' || !Array.isArray(x.series)) return 'exercício corrompido em ' + h.id;
+  }
+  return null;
+}
+/* cópias automáticas: as 3 últimas, gravadas ao salvar cada treino (além do backup manual em JSON) */
+const CHAVE_AUTO = 'forja.auto', CHAVE_PRE = 'forja.pre-import';
+function lerAuto() { try { return JSON.parse(store.getItem(CHAVE_AUTO)) || []; } catch (e) { return []; } }
+function gravarAuto() {
+  try {
+    const l = lerAuto(); l.unshift({ em: Date.now(), n: st.hist.length, estado: st });
+    store.setItem(CHAVE_AUTO, JSON.stringify(l.slice(0, 3)));
+  } catch (e) { /* cota cheia: o backup manual continua valendo */ }
+}
+function lerPre() { try { return JSON.parse(store.getItem(CHAVE_PRE)); } catch (e) { return null; } }
 function carregar() {
   try {
     const raw = store.getItem(CHAVE);
@@ -784,6 +807,12 @@ function encerrarSessao(aceites) {
   reg.tonelagem = reg.ex.reduce((t, x) => t + x.series.reduce((a, s) =>
     a + s.total * s.reps * (EX[x.id].unilateral ? 2 : 1), 0), 0);
 
+  /* recordes: melhor 1RM estimado (Epley) da sessão acima do melhor anterior; deload não conta */
+  if (!sess.deload) reg.ex.forEach(x => {
+    const antes = melhor1RM(x.id).valor, agora = Math.max(0, ...x.series.map(s => epley(s.total, s.reps)));
+    if (antes > 0 && agora > antes + 0.05) { (reg.prs = reg.prs || []).push({ id: x.id, rm: Math.round(agora * 10) / 10, antes: Math.round(antes * 10) / 10 }); }
+  });
+  if (reg.prs) reg.prs.forEach(p => avisos.unshift('Recorde: ' + EX[p.id].nome + ', 1RM estimado ' + Math.round(p.rm) + ' kg (era ' + Math.round(p.antes) + ')'));
   st.hist.unshift(reg);
 
   /* sessões de deload e de reentrada não alteram cargas nem contadores */
@@ -827,7 +856,7 @@ function encerrarSessao(aceites) {
   }
 
   st.proximo = sess.tipo === 'A' ? 'B' : 'A';
-  salvar(); limparSessao();
+  salvar(); gravarAuto(); limparSessao();
   reg.avisos = avisos;
   return reg;
 }
@@ -950,12 +979,25 @@ function diaSemana(iso) {
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function repsLabel(id) { return alvoReps(id) + (EX[id].unilateral ? ' por ' + (EX[id].membro || 'perna') : ''); }
+/* platô: 1RM estimado das 3 últimas sessões de trabalho (sem deload/reentrada) sem superar a melhor das duas anteriores */
+function platoDias(id) {
+  const rm = [];
+  for (const h of st.hist) {
+    if (h.deload || h.reentrada) continue;
+    const x = h.ex.find(y => y.id === id);
+    if (!x || !x.series.length) continue;
+    rm.push(Math.max(...x.series.map(s => epley(s.total, s.reps))));
+    if (rm.length === 3) break;
+  }
+  return rm.length === 3 && rm[0] <= Math.max(rm[1], rm[2]) + 0.05;
+}
 function selo(id) {
   const p = alt(id), e = esquemaDe(id), f = st.falhas[id] || 0, tags = [];
   if (p.tecnica) tags.push(TECNICAS[p.tecnica].n);
   if (e === 'backoff') tags.push('backoff');
   if (f >= 1) tags.push(f + (f === 1 ? ' falha' : ' falhas'));
   if (noTeto(st.cargas[id], id)) tags.push('teto');
+  if (platoDias(id)) tags.push('platô (3 sessões sem ganho)');
   return tags;
 }
 
@@ -1684,6 +1726,15 @@ function renderAjustes() {
       <button class="btn" data-act="json">JSON</button>
       <button class="btn" data-act="importar">Importar</button></div>
     <input type="file" id="fileImp" accept="application/json" style="display:none">
+    ${(() => {
+      const pre = lerPre(), auto = lerAuto();
+      let b = '';
+      if (pre && pre.estado) b += `<div class="sp"></div><button class="btn sm ghost" data-act="desfazer-import">Desfazer a última importação (voltar a ${pre.estado.hist.length} treino(s))</button>`;
+      if (auto.length) b += `<div class="sp"></div><div class="eyebrow">Cópias automáticas</div>` + auto.map((a, i) =>
+        `<div class="field"><label>${new Date(a.em).toLocaleDateString('pt-BR')} ${new Date(a.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}<small>${a.n} treino(s)</small></label>
+         <button class="btn sm ghost" data-act="restaurar-auto" data-i="${i}">Restaurar</button></div>`).join('');
+      return b;
+    })()}
     <div class="sp"></div>
     <button class="btn ghost" id="btnInstalar" style="display:none" data-act="instalar">Instalar o app no celular</button>
     <div class="sp"></div>
@@ -1835,6 +1886,23 @@ document.addEventListener('click', ev => {
     case 'csv': exportarCSV(); break;
     case 'json': exportarJSON(); break;
     case 'importar': $('#fileImp').click(); break;
+    case 'desfazer-import': {
+      const pre = lerPre();
+      if (pre && pre.estado && confirm('Voltar ao estado de antes da importação (' + pre.estado.hist.length + ' treino(s))?')) {
+        st = mesclar(pre.estado); st.mod = Date.now(); aplicaDescansos(); salvar();
+        try { store.removeItem(CHAVE_PRE); } catch (e) { }
+        ir('home'); toast('Importação desfeita');
+      }
+      break;
+    }
+    case 'restaurar-auto': {
+      const a = lerAuto()[+el.dataset.i];
+      if (a && confirm('Restaurar a cópia de ' + new Date(a.em).toLocaleDateString('pt-BR') + ' com ' + a.n + ' treino(s)? O estado atual (' + st.hist.length + ') fica guardado para desfazer.')) {
+        try { store.setItem(CHAVE_PRE, JSON.stringify({ em: Date.now(), estado: st })); } catch (e) { }
+        st = mesclar(a.estado); st.mod = Date.now(); aplicaDescansos(); salvar(); ir('home'); toast('Cópia restaurada');
+      }
+      break;
+    }
     case 'zerar':
       if (confirm('Apagar histórico, cargas e ciclo DESTE aparelho? Com a sincronização ligada, tudo volta da nuvem na próxima sincronização.') && confirm('Confirma mesmo? Exporte o JSON antes se quiser guardar.')) {
         st = estadoNovo(); ultimoHash = hashEstado(st); limparSessao(); salvar(); ir('home'); toast('Tudo zerado neste aparelho');
@@ -1895,10 +1963,17 @@ document.addEventListener('change', ev => {
     fr.onload = () => {
       try {
         const o = JSON.parse(fr.result);
-        if (!o || !o.cargas) throw 0;
+        const erro = validarImport(o);
+        if (erro) { toast('Arquivo recusado: ' + erro); el.value = ''; return; }
+        const nArq = (o.hist || []).length, ult = nArq ? dataBR(o.hist[0].data) : '—';
+        if (!confirm('Importar SUBSTITUI os dados deste aparelho.\n\nArquivo: ' + nArq + ' treino(s), último em ' + ult +
+          '\nAgora: ' + st.hist.length + ' treino(s)' + (st.hist.length > nArq ? '\n\nO arquivo tem MENOS treinos que o aparelho.' : '') +
+          '\n\nUma cópia do estado atual fica guardada para desfazer. Continuar?')) { el.value = ''; return; }
+        try { store.setItem(CHAVE_PRE, JSON.stringify({ em: Date.now(), estado: st })); } catch (e2) { }
         st = mesclar(o);
-        aplicaDescansos(); salvar(); ir('home'); toast('Dados importados');
+        aplicaDescansos(); salvar(); ir('home'); toast('Dados importados. Dá para desfazer em Ajustes.');
       } catch (e) { toast('Arquivo inválido'); }
+      el.value = '';
     };
     fr.readAsText(el.files[0]);
   }

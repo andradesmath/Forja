@@ -220,3 +220,9 @@ Card na tela inicial. Só peso do corpo: agachamento com pausa, flexão, ponte u
 - **Elevação pélvica com barra** substitui o afundo (Treino B: terra, militar, elevação pélvica).
 - Remada e afundo ficam arquivados: continuam no histórico e nos gráficos, mas saem dos treinos e da lista de cargas.
 - Migração única (`mig.volta2026`): cargas-base = última carga com série limpa (agachamento 25, supino 23, terra 35, militar 10, remada unilateral 10, elevação 12 kg por lado) e reentrada recalculada pelo tempo parado (22–45 dias: 75% → 85% → 92%).
+
+## Robustez e progressão (v11)
+- Importar JSON: valida estrutura (sessões, ids duplicados), mostra treinos do arquivo vs. do aparelho e pede confirmação. Guarda o estado anterior; "Desfazer a última importação" em Ajustes.
+- Cópias automáticas: as 3 últimas, gravadas ao salvar cada treino (`forja.auto`), com botão Restaurar. Não substituem o JSON exportado (ficam no mesmo navegador).
+- Recorde: ao salvar o treino, aviso se o 1RM estimado (Epley) superou o melhor anterior. Deload não conta.
+- Platô: etiqueta "platô (3 sessões sem ganho)" quando o 1RM estimado das 3 últimas sessões de trabalho (sem deload/reentrada) não supera as duas anteriores.
