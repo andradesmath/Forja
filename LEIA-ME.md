@@ -214,3 +214,9 @@ disparar avisos nela; a inscrição é secreta e fica só no aparelho.
 
 ## Treino de emergência (sem equipamento)
 Card na tela inicial. Só peso do corpo: agachamento com pausa, flexão, ponte unilateral, flexão pike, afundo reverso, superman com puxada de cotovelos e prancha. 3 séries cada, descanso de 60 s, cerca de 40 min, esforço com 2–3 repetições na reserva (repetível em 48 h). Progressão dupla por repetições/segundos. Fica em `emerg`, fora do ciclo, das cargas, da reentrada e dos gráficos de força; sincroniza entre aparelhos (união por id). Limite: não há estímulo de puxada real sem apoio ou carga.
+
+## Troca de exercícios (volta de dez/2026)
+- **Remada unilateral (serrote)** substitui a remada com 2 halteres. Implemento `halterUni`: um halter, cabo sem peso, só anilhas; a carga é "kg por ponta" (halter = 2 × lado). Reps contadas por lado.
+- **Elevação pélvica com barra** substitui o afundo (Treino B: terra, militar, elevação pélvica).
+- Remada e afundo ficam arquivados: continuam no histórico e nos gráficos, mas saem dos treinos e da lista de cargas.
+- Migração única (`mig.volta2026`): cargas-base = última carga com série limpa (agachamento 25, supino 23, terra 35, militar 10, remada unilateral 10, elevação 12 kg por lado) e reentrada recalculada pelo tempo parado (22–45 dias: 75% → 85% → 92%).
